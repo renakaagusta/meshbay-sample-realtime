@@ -12,11 +12,16 @@ port="${1:-8099}"
 
 cd "$repositoryRoot"
 
-PORT="$port" bun src/index.ts &
+logFile="$(mktemp)"
+PORT="$port" bun src/index.ts >"$logFile" 2>&1 &
 applicationPID=$!
-trap 'kill "$applicationPID" 2>/dev/null || true' EXIT
+trap 'kill "$applicationPID" 2>/dev/null || true; rm -f "$logFile"' EXIT
 
 # curl does the waiting: --retry-connrefused retries until the process listens, no shell loop needed.
-curl --fail --silent --show-error --retry 40 --retry-delay 1 --retry-connrefused --max-time 2 \
-  "http://127.0.0.1:$port/health" > /dev/null
+if ! curl --fail --silent --show-error --retry 40 --retry-delay 1 --retry-connrefused --max-time 2 \
+  "http://127.0.0.1:$port/health" > /dev/null; then
+  echo "the app did not answer /health on port $port, its output:"
+  cat "$logFile"
+  exit 1
+fi
 node "$scriptFolder/smoke.mjs" "http://127.0.0.1:$port"
