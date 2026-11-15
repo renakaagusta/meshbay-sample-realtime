@@ -43,6 +43,15 @@ let lastTickAt = Date.now();
 let maximumTickGapMs = 0;
 let sentChats = 0;
 let replica = "";
+let finishing = false;
+
+function sendChat() {
+  if (socket.readyState !== WebSocket.OPEN) {
+    return;
+  }
+  sentChats += 1;
+  socket.send(JSON.stringify({ text: "soak-" + sentChats + "-" + Date.now(), type: "chat" }));
+}
 
 socket.addEventListener("message", (event) => {
   let message;
@@ -54,6 +63,7 @@ socket.addEventListener("message", (event) => {
   if (message.type === "hello") {
     replica = message.replica;
     log("ws hello: replica " + message.replica + ", client " + message.client + ", redis " + message.redis);
+    sendChat();
   } else if (message.type === "chat") {
     counters.chats += 1;
     if (message.origin === replica) {
@@ -67,6 +77,9 @@ socket.addEventListener("message", (event) => {
   }
 });
 socket.addEventListener("close", (event) => {
+  if (finishing) {
+    return;
+  }
   socketClosed = { at: elapsed(), code: event.code, reason: event.reason };
   log("ws closed at " + socketClosed.at + ": code " + event.code + (event.reason === "" ? "" : ", reason " + event.reason));
 });
@@ -74,13 +87,7 @@ socket.addEventListener("error", () => {
   log("ws error event (the close event carries the code)");
 });
 
-const chatTimer = setInterval(() => {
-  if (socket.readyState !== WebSocket.OPEN) {
-    return;
-  }
-  sentChats += 1;
-  socket.send(JSON.stringify({ text: "soak-" + sentChats + "-" + Date.now(), type: "chat" }));
-}, chatIntervalSeconds * 1000);
+const chatTimer = setInterval(sendChat, chatIntervalSeconds * 1000);
 
 const sseController = new AbortController();
 
@@ -143,6 +150,7 @@ readEvents().catch((error) => {
 });
 
 setTimeout(() => {
+  finishing = true;
   clearInterval(chatTimer);
   sseController.abort();
   if (socket.readyState === WebSocket.OPEN) {

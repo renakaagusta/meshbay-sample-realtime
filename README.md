@@ -40,12 +40,19 @@ With the fan-out path (any Redis works, for example `docker run --rm -p 6379:637
 REDIS_URL=redis://localhost:6379/0 bun run start
 ```
 
-Typecheck: `bun run typecheck`. A second instance on another port with the same `REDIS_URL` is enough to watch the
-cross-replica fan-out on one machine:
+Typecheck: `bun run typecheck`. To boot the app, wait for `/health` and run the very same smoke test the LIVE check
+uses, in one command:
 
 ```sh
-PORT=8081 REDIS_URL=redis://localhost:6379/0 bun run start
-PORT=8082 REDIS_URL=redis://localhost:6379/0 bun run start
+bash scripts/verify-local.sh 8099
+```
+
+A second instance on another port with the same `REDIS_URL` is enough to watch the cross-replica fan-out on one machine:
+
+```sh
+PORT=8081 REPLICA_ID=one REDIS_URL=redis://localhost:6379/0 bun run start
+PORT=8082 REPLICA_ID=two REDIS_URL=redis://localhost:6379/0 bun run start
+node scripts/fanout-check.mjs http://127.0.0.1:8081 http://127.0.0.1:8082   # exits 0 when a chat crosses instances
 ```
 
 ## Endpoints
@@ -91,6 +98,15 @@ event: tick
 id: <replica>-<sequence>
 data: {"replica":"...","sequence":1,"clients":0,"at":"..."}
 ```
+
+## Scripts
+
+| Script | What it does |
+|---|---|
+| `scripts/smoke.sh <url>` | LIVE check: `/health`, `/`, `/replicas`, two WebSocket clients, 5 SSE ticks; prints `OK` at the end |
+| `scripts/soak.mjs <url> [seconds] [chatSeconds]` | Holds one socket and one stream open. Exit 0 = both held for the whole duration, exit 1 = a connection ended (a redeploy does that on purpose) |
+| `scripts/verify-local.sh [port]` | Boots the app on a local port, waits for `/health`, runs the smoke test against it |
+| `scripts/fanout-check.mjs <urlA> <urlB>` | Two instances sharing `REDIS_URL`: a chat written on the first must arrive on a socket of the second |
 
 ## Test scenarios
 
