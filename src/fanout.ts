@@ -120,12 +120,12 @@ export async function describeReplicas(): Promise<ReplicaRecord[]> {
   const client = publisher;
   try {
     const keys: string[] = [];
-    let cursor = "0";
+    let cursor = 0;
     do {
       const page = await client.scan(cursor, { COUNT: 100, MATCH: `${replicaKeyPrefix}*` });
       keys.push(...page.keys);
-      cursor = String(page.cursor);
-    } while (cursor !== "0");
+      cursor = page.cursor;
+    } while (cursor !== 0);
     if (keys.length > 0) {
       const values = await client.mGet(keys);
       for (const value of values) {
